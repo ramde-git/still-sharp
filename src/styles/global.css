@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #FFFFFF;
+  --color-subtle: #F6F7F9;
+  --color-line: #E5E7EB;
+  --color-line-strong: #D1D5DB;
+  --color-ink: #111827;
+  --color-muted: #6B7280;
+  --color-pen: #2563EB;
+  --color-pen-hover: #1D4ED8;
+  --color-good: #16A34A;
+  --color-warn: #D97706;
+  --color-bad: #DC2626;
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100%;
+  }
+
+  ::selection {
+    background-color: #DBEAFE;
+    color: #1E3A8A;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes gentlePop {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.toast-animate {
+  animation: gentlePop 2.4s ease forwards;
+}

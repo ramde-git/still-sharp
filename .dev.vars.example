@@ -1,0 +1,6 @@
+GEMINI_API_KEY=your_google_ai_studio_key
+TURNSTILE_SECRET_KEY=your_turnstile_secret_key
+IP_HASH_SALT=change_this_to_a_long_random_secret
+MAX_DAILY_EVALS=9500
+DEV_BYPASS_TURNSTILE=true
+DEV_BYPASS_IP_LOCK=false

@@ -1,0 +1,9 @@
+name = "stillsharp"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "./dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "stillsharp-db"
+database_id = "60e87b47-e360-42a1-ad84-4b58805c3fc9"

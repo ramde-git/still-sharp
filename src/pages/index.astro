@@ -1,0 +1,42 @@
+---
+import '../styles/global.css';
+import StillSharpApp from '../components/StillSharpApp';
+
+const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StillSharp</title>
+    <meta
+      name="description"
+      content="Can you still write 60 words without AI? Two minutes, one prompt a day, instant score and country leaderboard."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="StillSharp" />
+    <meta property="og:title" content="StillSharp" />
+    <meta
+      property="og:description"
+      content="Can you still write 60 words without AI? Two minutes, one prompt a day, instant score."
+    />
+    <meta property="og:url" content="https://stillsharp.pages.dev" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="StillSharp" />
+    <meta
+      name="twitter:description"
+      content="Write 60 to 100 words in 2 minutes. No pasting. See your score and how your country does."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-canvas text-ink min-h-screen antialiased">
+    <StillSharpApp client:load turnstileSiteKey={turnstileSiteKey} />
+  </body>
+</html>
