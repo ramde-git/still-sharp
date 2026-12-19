@@ -2,7 +2,7 @@ import { getDailyChallenge } from '../_lib/prompts';
 import { roundToDecimals } from '../_lib/judge';
 import type { CountryRankEntry, Env, StatsApiResponse } from '../_lib/types';
 
-const MIN_THRESHOLD = 10;
+const MIN_THRESHOLD = 3;
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { env } = context;

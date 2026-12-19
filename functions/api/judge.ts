@@ -33,7 +33,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   // 1. Parse & Validate Input
   const rawEssay = body.essay;
   if (typeof rawEssay !== 'string') {
-    return jsonResponse({ error: 'Write between 45 and 115 words.' }, 400);
+    return jsonResponse({ error: 'Word count must be between 20 and 65.' }, 400);
   }
   const essay = rawEssay.trim();
   if (essay.length > 1500) {
@@ -41,8 +41,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   }
 
   const wordCount = countWords(essay);
-  if (wordCount < 45 || wordCount > 115) {
-    return jsonResponse({ error: 'Write between 45 and 115 words.' }, 400);
+  if (wordCount < 20 || wordCount > 65) {
+    return jsonResponse({ error: 'Word count must be between 20 and 65.' }, 400);
   }
 
   const turnstileToken = typeof body.turnstileToken === 'string' ? body.turnstileToken.trim() : '';

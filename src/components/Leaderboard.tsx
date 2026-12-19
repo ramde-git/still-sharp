@@ -31,7 +31,7 @@ export default function Leaderboard({ stats, loading, error, userCountry, onRefr
 
   const ranked = stats?.ranked ?? [];
   const rising = stats?.rising ?? [];
-  const minThreshold = stats?.minThreshold ?? 10;
+  const minThreshold = stats?.minThreshold ?? 3;
 
   const userRisingEntry =
     normalizedUser !== 'XX'

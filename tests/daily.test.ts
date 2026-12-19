@@ -28,15 +28,15 @@ describe('daily challenge rotation', () => {
     expect(getChallengeNumber('2025-01-01')).toBe(1);
   });
 
-  it('increments sequentially and wraps around after all 15 prompts', () => {
+  it('increments sequentially and wraps around after all 18 prompts', () => {
     expect(getChallengeNumber('2026-12-20')).toBe(2);
-    expect(getPromptIndex(15, 15)).toBe(14);
-    expect(getPromptIndex(16, 15)).toBe(0);
+    expect(getPromptIndex(18, 18)).toBe(17);
+    expect(getPromptIndex(19, 18)).toBe(0);
 
-    const day16 = getDailyChallenge(new Date('2027-01-03T12:00:00Z'));
-    expect(day16.challengeNumber).toBe(16);
-    expect(day16.promptIndex).toBe(0);
-    expect(day16.promptId).toBe(prompts[0].id);
+    const day19 = getDailyChallenge(new Date('2027-01-06T12:00:00Z'));
+    expect(day19.challengeNumber).toBe(19);
+    expect(day19.promptIndex).toBe(0);
+    expect(day19.promptId).toBe(prompts[0].id);
   });
 
   it('counts words accurately with irregular whitespace', () => {

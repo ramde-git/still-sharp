@@ -13,6 +13,8 @@ export interface SubmissionTelemetry {
   keystrokeCount: number;
   pasteBlockedCount: number;
   tabSwitchCount: number;
+  suspiciousInsertCount?: number;
+  unfocusedMs?: number;
 }
 
 export interface JudgeRequestBody {

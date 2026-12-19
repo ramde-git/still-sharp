@@ -10,20 +10,20 @@ export const ARCHETYPE_LABELS: Record<string, string> = {
 };
 
 export const VERDICT_LINES: Record<string, string> = {
-  sharp_human: 'Zero filler, real edge. Your brain still works.',
-  vivid_weird: 'Slightly unhinged, unmistakably human.',
-  strong_hook_weak_end: 'Killer opening, then you panicked near the finish.',
-  slow_start_good_end: 'Took a second to warm up, but the landing stuck.',
-  linkedin_energy: 'Reads like a LinkedIn thought-leader post in disguise.',
-  textbook_safe: 'Grammatically clean, emotionally beige.',
-  ai_cadence: 'Suspiciously neat sentences. Sounds like a prompt reply.',
-  rambling_spark: 'Good instinct buried under too many extra words.',
-  dry_wit: 'Quietly brutal. Short sentences doing heavy lifting.',
-  surface_take: 'Safe first thought. Push one layer deeper tomorrow.',
+  sharp_human: 'Zero filler, actual teeth. Your brain escaped the algorithm.',
+  vivid_weird: 'Slightly unhinged, painfully specific, unmistakably human.',
+  strong_hook_weak_end: 'Great opening punch, then you panicked near the finish line.',
+  slow_start_good_end: 'Warmed up slow, then accidentally wrote something worth stealing.',
+  linkedin_energy: 'Reads like a LinkedIn intern trying to sound profound.',
+  textbook_safe: 'Grammatically spotless and emotionally beige.',
+  ai_cadence: 'Suspiciously neat sentences. You write like a default prompt reply.',
+  rambling_spark: 'There is one killer line trapped under twelve useless words.',
+  dry_wit: 'Quietly brutal. Cold delivery doing all the heavy lifting.',
+  surface_take: 'First thought off the shelf. Dig one layer deeper tomorrow.',
 };
 
-export const INJECTION_VERDICT = 'Nice try hijacking the judge. Enjoy your zero.';
-export const OFF_TOPIC_VERDICT = "Interesting thoughts, completely ignored today's prompt.";
+export const INJECTION_VERDICT = 'Cute prompt injection. Enjoy the zero.';
+export const OFF_TOPIC_VERDICT = 'Nice tangent. Completely dodged the prompt though.';
 
 export interface RawDecisionSignals {
   isInjectionNoul: number;
@@ -126,7 +126,8 @@ export async function judgeEssayWithDecision2(params: {
   const ai = new GoogleGenAI({ apiVersion: 'v1beta', apiKey });
 
   const input = [
-    'You are evaluating a short timed human writing entry for StillSharp.',
+    'You are a blunt, high-standards literary judge for a timed 20-to-55-word daily human writing challenge.',
+    'Reward density, sharp angles, and voice; never penalize a strong entry for being short inside the word limit.',
     'Daily prompt:',
     `"""${prompt}"""`,
     '',

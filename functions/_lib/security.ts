@@ -23,6 +23,8 @@ export function sanitizeTelemetry(raw: unknown): SubmissionTelemetry {
     keystrokeCount: toNonNegInt(input.keystrokeCount),
     pasteBlockedCount: toNonNegInt(input.pasteBlockedCount),
     tabSwitchCount: toNonNegInt(input.tabSwitchCount),
+    suspiciousInsertCount: toNonNegInt(input.suspiciousInsertCount),
+    unfocusedMs: toNonNegInt(input.unfocusedMs),
   };
 }
 
@@ -33,7 +35,7 @@ export function evaluateLeaderboardEligibility(input: EligibilityInput): Eligibi
   if (isInjection) {
     reasons.push('injection');
   }
-  if (telemetry.elapsedMs < 10_000) {
+  if (telemetry.elapsedMs < 5_000) {
     reasons.push('too_fast');
   }
   const minKeystrokes = Math.floor(essayLength * 0.55);
@@ -45,6 +47,12 @@ export function evaluateLeaderboardEligibility(input: EligibilityInput): Eligibi
   }
   if (telemetry.pasteBlockedCount !== 0) {
     reasons.push('paste_attempt');
+  }
+  if ((telemetry.suspiciousInsertCount ?? 0) > 0) {
+    reasons.push('suspicious_insert');
+  }
+  if ((telemetry.unfocusedMs ?? 0) >= 12_000) {
+    reasons.push('unfocused_too_long');
   }
 
   return {

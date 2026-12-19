@@ -11,6 +11,8 @@ describe('security and anti-cheat rules', () => {
     keystrokeCount: 300,
     pasteBlockedCount: 0,
     tabSwitchCount: 0,
+    suspiciousInsertCount: 0,
+    unfocusedMs: 0,
   };
 
   it('marks clean human submissions eligible', () => {
@@ -33,12 +35,12 @@ describe('security and anti-cheat rules', () => {
     expect(res.reasons).toContain('injection');
   });
 
-  it('enforces minimum elapsedMs >= 10000', () => {
+  it('enforces minimum elapsedMs >= 5000', () => {
     expect(
       evaluateLeaderboardEligibility({
         isInjection: false,
         essayLength: 300,
-        telemetry: { ...baseTelemetry, elapsedMs: 9_999 },
+        telemetry: { ...baseTelemetry, elapsedMs: 4_999 },
       }).eligible
     ).toBe(false);
 
@@ -46,7 +48,7 @@ describe('security and anti-cheat rules', () => {
       evaluateLeaderboardEligibility({
         isInjection: false,
         essayLength: 300,
-        telemetry: { ...baseTelemetry, elapsedMs: 10_000 },
+        telemetry: { ...baseTelemetry, elapsedMs: 5_000 },
       }).eligible
     ).toBe(true);
   });
@@ -92,6 +94,32 @@ describe('security and anti-cheat rules', () => {
         isInjection: false,
         essayLength: 300,
         telemetry: { ...baseTelemetry, pasteBlockedCount: 1 },
+      }).eligible
+    ).toBe(false);
+  });
+
+  it('excludes suspicious bulk inserts and >= 12s unfocused time', () => {
+    expect(
+      evaluateLeaderboardEligibility({
+        isInjection: false,
+        essayLength: 300,
+        telemetry: { ...baseTelemetry, suspiciousInsertCount: 1 },
+      }).eligible
+    ).toBe(false);
+
+    expect(
+      evaluateLeaderboardEligibility({
+        isInjection: false,
+        essayLength: 300,
+        telemetry: { ...baseTelemetry, unfocusedMs: 11_999 },
+      }).eligible
+    ).toBe(true);
+
+    expect(
+      evaluateLeaderboardEligibility({
+        isInjection: false,
+        essayLength: 300,
+        telemetry: { ...baseTelemetry, unfocusedMs: 12_000 },
       }).eligible
     ).toBe(false);
   });

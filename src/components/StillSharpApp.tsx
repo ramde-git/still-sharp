@@ -4,6 +4,7 @@ import { getCountryFlag, getCountryName, normalizeCountryCode } from '../lib/cou
 import {
   downloadShareCard,
   generateShareCardBlob,
+  getShareCardFilename,
   renderShareCardToCanvas,
   type ShareCardData,
 } from '../lib/shareCard';
@@ -21,11 +22,9 @@ interface StillSharpAppProps {
   turnstileSiteKey?: string;
 }
 
-const TOTAL_SECONDS = 120;
-const MIN_WORDS = 45;
-const TARGET_MIN_WORDS = 60;
-const TARGET_MAX_WORDS = 100;
-const MAX_WORDS = 115;
+const TOTAL_SECONDS = 60;
+const MIN_WORDS = 20;
+const MAX_WORDS = 55;
 
 function formatTimer(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
@@ -54,8 +53,8 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileReset, setTurnstileReset] = useState(0);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'fallback'>('idle');
+  const [shareHint, setShareHint] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
-  const [timeOutReason, setTimeOutReason] = useState<'short' | 'long'>('short');
 
   const [stats, setStats] = useState<StatsPayload | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
@@ -65,10 +64,14 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
   const keystrokeCountRef = useRef<number>(0);
   const pasteBlockedCountRef = useRef<number>(0);
   const tabSwitchCountRef = useRef<number>(0);
+  const suspiciousInsertRef = useRef<number>(0);
+  const unfocusedMsRef = useRef<number>(0);
+  const blurStartedAtRef = useRef<number | null>(null);
   const submittingRef = useRef<boolean>(false);
   const essayRef = useRef<string>('');
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cardBlobRef = useRef<Blob | null>(null);
   const leaderboardRef = useRef<HTMLDivElement | null>(null);
   const toastCounterRef = useRef<number>(0);
 
@@ -121,13 +124,38 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
 
   useEffect(() => {
     if (phase !== 'writing') return;
+
+    const markUnfocused = () => {
+      if (blurStartedAtRef.current === null) {
+        blurStartedAtRef.current = Date.now();
+      }
+    };
+
+    const markFocused = () => {
+      if (blurStartedAtRef.current !== null) {
+        unfocusedMsRef.current += Math.max(0, Date.now() - blurStartedAtRef.current);
+        blurStartedAtRef.current = null;
+      }
+    };
+
     const handleVisibility = () => {
       if (document.hidden) {
         tabSwitchCountRef.current += 1;
+        markUnfocused();
+      } else {
+        markFocused();
       }
     };
+
     document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('blur', markUnfocused);
+    window.addEventListener('focus', markFocused);
+    return () => {
+      markFocused();
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('blur', markUnfocused);
+      window.removeEventListener('focus', markFocused);
+    };
   }, [phase]);
 
   useEffect(() => {
@@ -138,17 +166,30 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
 
   useEffect(() => {
     if (phase !== 'result' || !result || !canvasRef.current) return;
-    void renderShareCardToCanvas(canvasRef.current, result);
+    let cancelled = false;
+    cardBlobRef.current = null;
+    const canvas = canvasRef.current;
+    void renderShareCardToCanvas(canvas, result).then(() => {
+      canvas.toBlob((blob) => {
+        if (!cancelled && blob) {
+          cardBlobRef.current = blob;
+        }
+      }, 'image/png');
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [phase, result]);
 
   const handleSubmit = useCallback(
-    async (textOverride?: string) => {
+    async (textOverride?: string, isAutoSubmit = false) => {
       if (submittingRef.current) return;
       const text = (textOverride ?? essayRef.current).trim();
       const wc = countWords(text);
+      const effectiveMax = isAutoSubmit ? 65 : MAX_WORDS;
 
-      if (wc < MIN_WORDS || wc > MAX_WORDS) {
-        setSubmitError(`Write between ${MIN_WORDS} and ${MAX_WORDS} words.`);
+      if (wc < MIN_WORDS || wc > effectiveMax) {
+        setSubmitError(`Write between ${MIN_WORDS} and ${effectiveMax} words.`);
         return;
       }
 
@@ -162,6 +203,9 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
       setSubmitError(null);
 
       const elapsedMs = startedAtRef.current > 0 ? Math.max(0, Date.now() - startedAtRef.current) : 0;
+      const pendingUnfocusedMs =
+        blurStartedAtRef.current !== null ? Math.max(0, Date.now() - blurStartedAtRef.current) : 0;
+      const totalUnfocusedMs = unfocusedMsRef.current + pendingUnfocusedMs;
 
       try {
         const res = await fetch('/api/judge', {
@@ -175,6 +219,8 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
               keystrokeCount: keystrokeCountRef.current,
               pasteBlockedCount: pasteBlockedCountRef.current,
               tabSwitchCount: tabSwitchCountRef.current,
+              suspiciousInsertCount: suspiciousInsertRef.current,
+              unfocusedMs: totalUnfocusedMs,
             },
           }),
         });
@@ -206,6 +252,9 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
           countrySubmissions: data.countrySubmissions ?? 0,
           countedOnLeaderboard: Boolean(data.countedOnLeaderboard),
           latencyMs: data.latencyMs ?? 0,
+          prompt: challenge.prompt,
+          essay: text,
+          elapsedSec: Math.max(1, Math.round(elapsedMs / 1000)),
         };
 
         try {
@@ -235,10 +284,9 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
         if (prev <= 1) {
           window.clearInterval(interval);
           const wc = countWords(essayRef.current);
-          if (wc >= MIN_WORDS && wc <= MAX_WORDS) {
-            void handleSubmit(essayRef.current);
+          if (wc >= MIN_WORDS && wc <= 65) {
+            void handleSubmit(essayRef.current, true);
           } else {
-            setTimeOutReason(wc > MAX_WORDS ? 'long' : 'short');
             setPhase('timed_out');
           }
           return 0;
@@ -259,6 +307,9 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
     keystrokeCountRef.current = 0;
     pasteBlockedCountRef.current = 0;
     tabSwitchCountRef.current = 0;
+    suspiciousInsertRef.current = 0;
+    unfocusedMsRef.current = 0;
+    blurStartedAtRef.current = null;
     submittingRef.current = false;
     setPhase('writing');
   };
@@ -315,27 +366,76 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
     window.setTimeout(() => setCopyState('idle'), 2400);
   };
 
-  const tweetUrl = useMemo(() => {
-    if (!result) return '#';
+  const tweetText = useMemo(() => {
+    if (!result) return '';
     const cc = normalizeCountryCode(result.country);
     const countryPart =
       cc !== 'XX' && result.countryAvg !== null
-        ? `\n${getCountryFlag(cc)} ${getCountryName(cc)} avg: ${result.countryAvg.toFixed(1)}`
+        ? ` | ${getCountryFlag(cc)} ${getCountryName(cc)} avg: ${result.countryAvg.toFixed(1)}`
         : '';
-    const text = `StillSharp ${formatChallengeLabel(result.challengeNumber)}: ${result.total}/100 (${result.archetype})\n"${result.verdict}"${countryPart}\nhttps://stillsharp.pages.dev`;
-    return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
+    return `Got ${result.total}/100 (${result.archetype}) on StillSharp ${formatChallengeLabel(result.challengeNumber)}${countryPart}\n"${result.verdict}"\n\n40 words in 60s without AI:\nhttps://stillsharp.pages.dev`;
   }, [result]);
 
+  const tweetUrl = useMemo(() => {
+    if (!result) return '#';
+    return `https://x.com/intent/tweet?text=${encodeURIComponent(tweetText)}`;
+  }, [tweetText, result]);
+
+  const handleCopyCard = async () => {
+    if (!result) return;
+    setShareHint(null);
+    const blob = cardBlobRef.current ?? (await generateShareCardBlob(result));
+
+    if (blob) {
+      const file = new File([blob], getShareCardFilename(result), { type: 'image/png' });
+
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] })
+      ) {
+        try {
+          await navigator.share({
+            text: tweetText,
+            files: [file],
+          });
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') {
+            return;
+          }
+        }
+      }
+
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          setCopyState('copied');
+          setShareHint('Card copied. Press Cmd+V (or Ctrl+V) inside X to attach it.');
+        } catch {
+          await downloadShareCard(result);
+          setCopyState('fallback');
+          setShareHint('Card downloaded. Attach it inside your X post.');
+        }
+      } else {
+        await downloadShareCard(result);
+        setCopyState('fallback');
+        setShareHint('Card downloaded. Attach it inside your X post.');
+      }
+      window.setTimeout(() => setCopyState('idle'), 2400);
+      window.setTimeout(() => setShareHint(null), 6000);
+    }
+  };
+
   const canSubmit = wordCount >= MIN_WORDS && wordCount <= MAX_WORDS;
-  const wordBarPct = Math.min(100, (wordCount / TARGET_MAX_WORDS) * 100);
+  const wordBarPct = Math.min(100, (wordCount / MAX_WORDS) * 100);
   const wordBarColor =
     wordCount > MAX_WORDS
       ? 'bg-bad'
-      : wordCount >= TARGET_MIN_WORDS
+      : wordCount >= MIN_WORDS
         ? 'bg-good'
-        : wordCount >= MIN_WORDS
-          ? 'bg-pen'
-          : 'bg-line-strong';
+        : 'bg-line-strong';
 
   const humanSignal = result ? Math.round((1 - Math.max(0, Math.min(1, result.aiSlopProb))) * 100) : 0;
   const countryCode = result ? normalizeCountryCode(result.country) : 'XX';
@@ -367,10 +467,10 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
           <main className="space-y-5">
             <div className="space-y-1.5">
               <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-ink">
-                Can you still write 60 words without AI?
+                Can you write ~40 words without AI?
               </h1>
               <p className="text-[15px] text-muted">
-                You get two minutes. No pasting. One score a day.
+                60s • ~40 words (20-55). No pasting. One score a day.
               </p>
             </div>
 
@@ -381,10 +481,10 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
             >
               <div className="max-w-sm mx-auto text-center space-y-4">
                 <span className="inline-flex items-center justify-center rounded-xl bg-pen group-hover:bg-pen-hover px-6 py-3 text-[15px] font-semibold text-white transition-colors">
-                  Reveal prompt &amp; start 2:00
+                  Start
                 </span>
                 <p className="text-xs text-muted">
-                  The clock begins as soon as the prompt appears.
+                  The 60s clock starts the moment you reveal today's prompt.
                 </p>
               </div>
             </button>
@@ -400,16 +500,20 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
           </main>
         )}
 
-        {/* STATE 2: WRITING / SUBMITTING */}
-        {(phase === 'writing' || phase === 'submitting') && (
+        {/* STATE 2: WRITING / SUBMITTING / TIMED OUT (freezes textarea in place) */}
+        {(phase === 'writing' || phase === 'submitting' || phase === 'timed_out') && (
           <main className="space-y-4">
             <div className="flex items-start justify-between gap-4">
-              <h1 className="text-xl sm:text-[23px] font-semibold leading-snug tracking-tight text-ink">
+              <h1
+                onCopy={(e) => e.preventDefault()}
+                onContextMenu={(e) => e.preventDefault()}
+                className="select-none text-xl sm:text-[23px] font-semibold leading-snug tracking-tight text-ink"
+              >
                 {challenge.prompt}
               </h1>
               <div
                 className={`font-mono text-2xl font-bold tabular-nums shrink-0 leading-tight ${
-                  secondsLeft <= 20 ? 'text-bad' : 'text-ink'
+                  secondsLeft <= 10 || phase === 'timed_out' ? 'text-bad' : 'text-ink'
                 }`}
                 aria-live="polite"
                 aria-label="Time remaining"
@@ -422,18 +526,27 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
               <textarea
                 ref={textareaRef}
                 value={essay}
+                readOnly={phase === 'timed_out'}
                 onChange={(e) => {
                   setEssay(e.target.value);
                   if (submitError) setSubmitError(null);
                 }}
                 onPaste={handleBlockedPasteOrDrop}
                 onDrop={handleBlockedPasteOrDrop}
+                onBeforeInput={(e) => {
+                  const text = (e.nativeEvent as InputEvent).data ?? '';
+                  if (text.length > 12) {
+                    suspiciousInsertRef.current += 1;
+                  }
+                }}
                 onKeyDown={handleKeyDown}
                 disabled={phase === 'submitting'}
                 maxLength={1500}
-                rows={8}
+                rows={6}
                 placeholder="Start typing..."
-                className="w-full resize-none bg-transparent px-5 pt-5 pb-4 text-[17px] leading-relaxed text-ink placeholder:text-muted/60 focus:outline-none disabled:opacity-50"
+                className={`w-full resize-none bg-transparent px-5 pt-5 pb-4 text-[17px] leading-relaxed text-ink placeholder:text-muted/60 focus:outline-none disabled:opacity-50 ${
+                  phase === 'timed_out' ? 'opacity-75' : ''
+                }`}
               />
 
               {/* Word progress hairline inside bottom of writing box */}
@@ -455,36 +568,47 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium tabular-nums text-ink">
-                  {wordCount}{' '}
-                  <span className="font-normal text-muted">/ 60 to 100 words</span>
+            {phase === 'timed_out' ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 px-4 py-3">
+                <p className="text-sm font-medium text-bad">
+                  Time's up (under 20 words)
                 </p>
-                <p className="text-xs text-muted">
-                  {wordCount < MIN_WORDS
-                    ? `${MIN_WORDS - wordCount} more word${MIN_WORDS - wordCount === 1 ? '' : 's'} to see your score`
-                    : wordCount < TARGET_MIN_WORDS
-                      ? 'Ready to score (60+ is ideal)'
-                      : wordCount <= TARGET_MAX_WORDS
-                        ? 'Good length. Send it whenever you are done.'
-                        : wordCount <= MAX_WORDS
-                          ? 'A bit long, still accepted.'
-                          : `Trim ${wordCount - MAX_WORDS} word${wordCount - MAX_WORDS === 1 ? '' : 's'} to submit.`}
-                </p>
+                <button
+                  type="button"
+                  onClick={startChallenge}
+                  className="rounded-lg bg-ink hover:bg-ink/90 px-4 py-2 text-sm font-semibold text-white transition-colors cursor-pointer"
+                >
+                  Retry
+                </button>
               </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="space-y-0.5">
+                  <p className="text-sm font-medium tabular-nums text-ink">
+                    {wordCount}{' '}
+                    <span className="font-normal text-muted">/ ~40 words (20-55)</span>
+                  </p>
+                  <p className="text-xs text-muted">
+                    {wordCount < MIN_WORDS
+                      ? `${MIN_WORDS - wordCount} more word${MIN_WORDS - wordCount === 1 ? '' : 's'} to see your score`
+                      : wordCount <= MAX_WORDS
+                        ? '60s • ~40 words (20-55). Send it when ready.'
+                        : `Trim ${wordCount - MAX_WORDS} word${wordCount - MAX_WORDS === 1 ? '' : 's'} to submit.`}
+                  </p>
+                </div>
 
-              <button
-                type="button"
-                disabled={!canSubmit || phase === 'submitting'}
-                onClick={() => void handleSubmit()}
-                className="rounded-xl bg-pen hover:bg-pen-hover px-5 py-2.5 text-sm font-semibold text-white transition-colors disabled:bg-line disabled:text-muted cursor-pointer disabled:cursor-not-allowed"
-              >
-                {phase === 'submitting' ? 'Scoring...' : 'See my score'}
-              </button>
-            </div>
+                <button
+                  type="button"
+                  disabled={!canSubmit || phase === 'submitting'}
+                  onClick={() => void handleSubmit()}
+                  className="rounded-xl bg-pen hover:bg-pen-hover px-5 py-2.5 text-sm font-semibold text-white transition-colors disabled:bg-line disabled:text-muted cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {phase === 'submitting' ? 'Scoring...' : 'See my score'}
+                </button>
+              </div>
+            )}
 
-            {turnstileSiteKey && (
+            {turnstileSiteKey && phase !== 'timed_out' && (
               <TurnstileWidget
                 siteKey={turnstileSiteKey}
                 onToken={setTurnstileToken}
@@ -497,28 +621,6 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
                 {submitError}
               </p>
             )}
-          </main>
-        )}
-
-        {/* STATE 2B: TIMED OUT */}
-        {phase === 'timed_out' && (
-          <main className="rounded-2xl bg-subtle px-6 py-10 text-center space-y-3">
-            <p className="font-mono text-sm font-semibold text-bad">0:00</p>
-            <h1 className="text-2xl font-bold text-ink">Time ran out</h1>
-            <p className="text-sm text-muted max-w-sm mx-auto">
-              {timeOutReason === 'long'
-                ? `You ended at ${wordCount} words (max is ${MAX_WORDS}). Today's try was not used.`
-                : `You hit ${wordCount} words (need at least ${MIN_WORDS}). Today's try was not used.`}
-            </p>
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={startChallenge}
-                className="rounded-xl bg-pen hover:bg-pen-hover px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer"
-              >
-                Try again
-              </button>
-            </div>
           </main>
         )}
 
@@ -610,22 +712,38 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
               )}
             </section>
 
-            {/* Share card */}
+            {/* Shareable essay + score card */}
             <section className="space-y-3">
-              <div className="rounded-2xl overflow-hidden border border-line">
+              <div className="flex items-center justify-between text-xs text-muted">
+                <span>Your X share card (essay saved only in your browser)</span>
+                <span className="font-mono">1200x675 PNG</span>
+              </div>
+
+              <div className="rounded-2xl overflow-hidden border border-line bg-subtle shadow-xs">
                 <canvas
                   ref={canvasRef}
                   className="block w-full h-auto"
-                  aria-label="StillSharp share card"
+                  aria-label="StillSharp shareable essay card"
                 />
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyCard()}
+                  className="inline-flex items-center justify-center rounded-xl bg-ink hover:bg-ink/90 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer"
+                >
+                  {copyState === 'copied'
+                    ? 'Copied!'
+                    : copyState === 'fallback'
+                      ? 'Downloaded'
+                      : 'Copy Card'}
+                </button>
                 <a
                   href={tweetUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center rounded-xl bg-ink hover:bg-ink/90 px-5 py-2.5 text-sm font-semibold text-white transition-colors"
+                  className="inline-flex items-center justify-center rounded-xl border border-ink hover:bg-subtle bg-canvas px-5 py-2.5 text-sm font-semibold text-ink transition-colors"
                 >
                   Post on X
                 </a>
@@ -637,18 +755,13 @@ export default function StillSharpApp({ turnstileSiteKey = '' }: StillSharpAppPr
                 >
                   {downloading ? 'Saving...' : 'Download PNG'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyImage()}
-                  className="inline-flex items-center justify-center rounded-xl border border-line hover:border-line-strong bg-canvas px-4 py-2.5 text-sm font-medium text-ink transition-colors cursor-pointer"
-                >
-                  {copyState === 'copied'
-                    ? 'Copied!'
-                    : copyState === 'fallback'
-                      ? 'Downloaded'
-                      : 'Copy image'}
-                </button>
               </div>
+
+              {shareHint && (
+                <p className="rounded-lg bg-blue-50 px-3.5 py-2 text-xs font-medium text-blue-900">
+                  {shareHint}
+                </p>
+              )}
             </section>
           </main>
         )}
