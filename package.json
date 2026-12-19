@@ -13,6 +13,8 @@
     "test:watch": "vitest",
     "db:migrate:local": "wrangler d1 execute stillsharp-db --local --file=./schema.sql",
     "db:migrate:remote": "wrangler d1 execute stillsharp-db --remote --file=./schema.sql",
+    "db:seed:local": "wrangler d1 execute stillsharp-db --local --file=./seed.sql",
+    "db:seed:remote": "wrangler d1 execute stillsharp-db --remote --file=./seed.sql",
     "pages:dev": "wrangler pages dev ./dist"
   },
   "dependencies": {

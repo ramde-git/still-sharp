@@ -2,7 +2,9 @@
 import '../styles/global.css';
 import StillSharpApp from '../components/StillSharpApp';
 
-const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
+const turnstileSiteKey =
+  import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ||
+  (process.env.CF_PAGES === '1' ? '0x4AAAAAAG3Xym95WMYH0FqZ' : '');
 ---
 
 <!doctype html>
